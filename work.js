@@ -87,9 +87,9 @@
     try { sessionStorage.setItem(CACHE_KEY, JSON.stringify({ t: Date.now(), data })); } catch (_) {}
   }
 
-  async function fetchRepos() {
+  async function fetchRepos(signal) {
     const url = `https://api.github.com/users/${USER}/repos?per_page=100&sort=pushed`;
-    const res = await fetch(url, { headers: { Accept: 'application/vnd.github+json' } });
+    const res = await fetch(url, { headers: { Accept: 'application/vnd.github+json' }, signal });
     if (!res.ok) throw new Error(`GitHub ${res.status}`);
     const all = await res.json();
     const clean = all
@@ -104,16 +104,8 @@
     return ranked;
   }
 
-  async function render() {
+  function paint(repos, source) {
     const mounts = document.querySelectorAll('[data-repos]');
-    if (!mounts.length) return;
-
-    let repos = readCache();
-    if (!repos) {
-      try { repos = await fetchRepos(); }
-      catch (err) { console.warn('Kamara: using baked repo list —', err.message); repos = FALLBACK; }
-    }
-
     mounts.forEach((mount) => {
       const limit = Number(mount.dataset.repos) || repos.length;
       const items = repos.slice(0, limit);
@@ -131,10 +123,34 @@
     document.querySelectorAll('[data-repo-count]').forEach((n) => {
       n.textContent = `${repos.length} PUBLIC REPO${repos.length === 1 ? '' : 'S'}`;
     });
+    const newest = repos.reduce((a, r) => (new Date(r.pushed_at) > new Date(a) ? r.pushed_at : a), repos[0]?.pushed_at || 0);
     document.querySelectorAll('[data-repo-fresh]').forEach((n) => {
-      n.textContent = repos[0] ? `UPDATED ${since(repos[0].pushed_at)}` : '';
+      n.textContent = newest ? `NEWEST PUSH ${since(newest)}` : '';
+    });
+    document.querySelectorAll('[data-repo-status]').forEach((n) => {
+      n.textContent = source === 'live' ? 'LIVE FROM GITHUB'
+        : source === 'cached' ? 'CACHED SNAPSHOT'
+        : 'LAST KNOWN SNAPSHOT';
+      n.dataset.state = source;
     });
   }
 
-  render();
+  /* Paint something real immediately: the page never shows an empty list while GitHub is slow. */
+  const cached = readCache();
+  let shown = cached || FALLBACK;
+  paint(shown, cached ? 'cached' : 'snapshot');
+
+  (async () => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
+    try {
+      const fresh = await fetchRepos(controller.signal);
+      paint(fresh, 'live');
+    } catch (err) {
+      console.warn('Kamara: showing the last known repo list —', err.message);
+      paint(shown, cached ? 'cached' : 'snapshot');
+    } finally {
+      clearTimeout(timer);
+    }
+  })();
 })();

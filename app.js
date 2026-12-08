@@ -61,6 +61,17 @@
   closePanel?.addEventListener('click', shut);
   panel?.addEventListener('click', (e) => { if (e.target === panel) shut(); });
   panel?.addEventListener('close', () => document.documentElement.classList.remove('panel-open'));
+  /* In-page links inside the dialog: close first, or the target stays behind the backdrop. */
+  panel?.querySelectorAll('a[href^="#"]').forEach((a) => {
+    a.addEventListener('click', () => {
+      const target = document.querySelector(a.getAttribute('href'));
+      shut();
+      if (!target) return;
+      target.scrollIntoView({ behavior: 'instant', block: 'start' });
+      target.setAttribute('tabindex', '-1');
+      target.focus({ preventScroll: true });
+    });
+  });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && panel?.open) shut(); });
 
   /* ---------- reveal on scroll ---------- */
