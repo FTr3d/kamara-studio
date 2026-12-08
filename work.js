@@ -1,7 +1,9 @@
 /* Kamara — public work list, pulled from GitHub. */
 (() => {
   const USER = 'FTr3d';
-  const CACHE_KEY = 'kamara:repos:v1';
+  const CACHE_KEY = 'kamara:repos:v2';
+  /* This site's own source repo is not one of the projects. Remove from HIDDEN to show it. */
+  const HIDDEN = new Set(['kamara-studio']);
   const TTL = 60 * 60 * 1000; // GitHub allows 60 unauthenticated calls/hour per visitor IP.
 
   /* Last known good response. Keeps the page whole if GitHub rate-limits or is down. */
@@ -91,7 +93,7 @@
     if (!res.ok) throw new Error(`GitHub ${res.status}`);
     const all = await res.json();
     const clean = all
-      .filter((r) => !r.fork && !r.archived)
+      .filter((r) => !r.fork && !r.archived && !HIDDEN.has(r.name))
       .map((r) => ({
         name: r.name, description: r.description, language: r.language,
         stargazers_count: r.stargazers_count, pushed_at: r.pushed_at,
